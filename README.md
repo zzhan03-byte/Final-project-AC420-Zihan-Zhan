@@ -1,2 +1,6 @@
 # Final-project-AC420-Zihan-Zhan
-prediction of the stock market, giving warning to buy/sell/hold in the next three days, and performance chart to show analysis
+This Streamlit.app is design to help users analyze stocks and assess how many shares to buy, sell, or hold over a three-day period. It uses historical daily stock price data from WRDS CRSP for model training and testing (S&P 500), combined with the latest daily prices and trading volumes on yfinance to generate updated forecast results.
+
+Users enter stock symbols, the number of shares currently held, average purchase price, available cash, portfolio value, and risk tolerance. The application combines the estimated price movement probabilities with position adjustment rules to propose target positions and explain the proposed adjustments. Interactive charts display price movements, volatility, market sensitivity, a comparison between current holdings and recommended holdings, and potential dollar losses under hypothetical scenarios. Historical performance charts compare this strategy with the buy-and-hold strategy.
+
+By making analysis results and uncertainty visible, the application supports informed decision-making. Its probabilistic estimates describe predicted price movements—not guarantees of profits, nor evidence that the recommended share holdings are optimal.
