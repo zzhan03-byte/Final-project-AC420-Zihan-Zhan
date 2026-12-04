@@ -23,7 +23,6 @@ APP_URL = (
     "https://final-project-ac420-zihan-zhan.streamlit.app/"
 )
 
-# Optional: paste your own links.
 GITHUB_URL = ""
 COLAB_URL = ""
 
@@ -97,7 +96,7 @@ def get_prices(symbol, today):
     )
 
 
-# ---------------- HORIZONTAL LABELS ----------------
+# ---------------- BAR CHART HELPER ----------------
 
 def bar_chart(
     labels,
@@ -173,6 +172,222 @@ def bar_chart(
     )
 
 
+# ---------------- HOLDINGS ANALYSIS ----------------
+
+def holdings_analysis(price, probability):
+    st.subheader("My Holdings")
+
+    col1, col2 = st.columns(2)
+
+    shares = col1.number_input(
+        "Shares owned",
+        min_value=0.0,
+        value=10.0,
+        step=1.0
+    )
+
+    buying_price = col2.number_input(
+        "Average purchase price per share ($)",
+        min_value=0.01,
+        value=100.0,
+        step=1.0
+    )
+
+    purchase_cost = shares * buying_price
+    current_value = shares * price
+    gain = current_value - purchase_cost
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Purchase cost",
+        f"${purchase_cost:,.2f}"
+    )
+
+    col2.metric(
+        "Value at observed close",
+        f"${current_value:,.2f}"
+    )
+
+    col3.metric(
+        "Unrealized gain/loss",
+        f"${gain:+,.2f}"
+    )
+
+    bar_chart(
+        ["Purchase cost", "Current value"],
+        [purchase_cost, current_value],
+        "Value ($)"
+    )
+
+    if shares == 0:
+        st.info(
+            "Enter the shares you own to analyze your position. "
+            "The separate stock-price outlook remains "
+            "available below."
+        )
+        return
+
+    move_to_break_even = buying_price / price - 1
+
+    if np.isclose(gain, 0, atol=0.005, rtol=0):
+        status = "At break-even"
+    elif gain > 0:
+        status = "Currently profitable"
+    else:
+        status = "Currently at a loss"
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Unrealized return",
+        f"{gain / purchase_cost:+.2%}"
+    )
+
+    col2.metric(
+        "Break-even share price",
+        f"${buying_price:,.2f}"
+    )
+
+    col3.metric(
+        "Price move to break even",
+        f"{move_to_break_even:+.2%}"
+    )
+
+    st.write(f"**Position status: {status}.**")
+
+    st.caption(
+        "A positive move to break even is the gain needed "
+        "to recover purchase cost; a negative move is the "
+        "fall that would bring the position back to cost. "
+        "The percentage is independent of the number of shares."
+    )
+
+    st.metric(
+        "Dollar impact of a 1% price move",
+        f"${current_value * 0.01:,.2f}"
+    )
+
+    # Connect the stock outlook with the user's position.
+    st.markdown(
+        "**What the three-day outlook means for your holdings**"
+    )
+
+    if probability is None:
+        st.write(
+            "A current model outlook is unavailable. "
+            "Holdings values use the dated closing "
+            "price shown above."
+        )
+
+    else:
+        if probability >= 0.55:
+            direction = "leans toward an increase"
+        elif probability <= 0.45:
+            direction = "leans toward no increase"
+        else:
+            direction = "has no strong directional signal"
+
+        st.write(
+            f"The stock model {direction} over the next "
+            f"three trading days, with an estimated "
+            f"**{probability:.1%} probability of a price increase**."
+        )
+
+        if gain < -0.005:
+            st.write(
+                f"Your position needs a "
+                f"**{move_to_break_even:.2%} price increase** "
+                "to recover its purchase cost. An increase "
+                "smaller than this would leave an unrealized loss."
+            )
+
+        elif gain > 0.005:
+            st.write(
+                f"Your current unrealized gain is "
+                f"**${gain:,.2f}**. A price decline of "
+                f"approximately **{-move_to_break_even:.2%}** "
+                "would bring the position back to purchase cost."
+            )
+
+        else:
+            st.write(
+                "Your position is approximately at purchase "
+                "cost. A price move will change it to a gain "
+                "or loss before fees and taxes."
+            )
+
+        st.caption(
+            "The displayed probability estimates any price "
+            "increase, not the probability of recovering "
+            "your purchase cost or earning a particular "
+            "dollar profit. Purchase price and share count "
+            "do not change the stock-direction probability."
+        )
+
+    # Hypothetical scenarios, not model return forecasts.
+    st.markdown("**Three-day what-if calculator**")
+
+    scenario = st.slider(
+        "Hypothetical price change over three trading days (%)",
+        min_value=-20.0,
+        max_value=20.0,
+        value=0.0,
+        step=0.5
+    )
+
+    ending_price = price * (1 + scenario / 100)
+
+    scenario_total_gain = (
+        shares * (ending_price - buying_price)
+    )
+
+    additional_gain = (
+        shares * (ending_price - price)
+    )
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric(
+        "Hypothetical ending price",
+        f"${ending_price:,.2f}"
+    )
+
+    col2.metric(
+        "Hypothetical total gain/loss vs. cost",
+        f"${scenario_total_gain:+,.2f}"
+    )
+
+    col3.metric(
+        "Additional gain/loss from observed price",
+        f"${additional_gain:+,.2f}"
+    )
+
+    changes = [-0.10, -0.05, 0.0, 0.05, 0.10]
+
+    scenario_results = [
+        shares * (
+            price * (1 + change) - buying_price
+        )
+        for change in changes
+    ]
+
+    bar_chart(
+        ["−10%", "−5%", "0%", "+5%", "+10%"],
+        scenario_results,
+        "Total gain/loss relative to purchase cost ($)"
+    )
+
+    st.caption(
+        "These are user-selected what-if changes and fixed "
+        "scenarios, not model return forecasts, probability "
+        "intervals or maximum-loss limits. Total gain/loss "
+        "includes gains or losses already accumulated. "
+        "All calculations exclude dividends, fees and taxes; "
+        "use split-adjusted holdings and average cost."
+    )
+
+
 # ---------------- MAIN DASHBOARD ----------------
 
 def dashboard():
@@ -194,7 +409,6 @@ def dashboard():
 
         model = bundle["shared_model"]
         stocks = bundle["stocks"]
-
         features = model["features"]
 
         mean = np.array(
@@ -300,7 +514,7 @@ def dashboard():
         return
 
     latest = data.iloc[-1]
-    latest_price = float(latest.Price)
+    price = float(latest.Price)
     observation_date = data.index[-1]
 
     st.caption(
@@ -313,7 +527,7 @@ def dashboard():
 
     col1.metric(
         "Closing price",
-        f"${latest_price:,.2f}"
+        f"${price:,.2f}"
     )
 
     col2.metric(
@@ -326,7 +540,6 @@ def dashboard():
         f"{latest.volatility_20d:.1%}"
     )
 
-    # Price and volatility charts.
     period = st.selectbox(
         "Chart period",
         ["3 months", "6 months", "1 year"],
@@ -357,9 +570,7 @@ def dashboard():
 
     st.line_chart(volatility_chart)
 
-    # Three-day forecast.
-    st.subheader("Three-trading-day outlook")
-
+    # Calculate the original price probability once.
     values = latest[
         features
     ].to_numpy(dtype=float)
@@ -368,13 +579,9 @@ def dashboard():
         pd.Timestamp(today) - observation_date
     ).days > 5
 
-    if stale or not np.isfinite(values).all():
-        st.warning(
-            "The forecast is unavailable because the "
-            "observations are stale or incomplete."
-        )
+    probability = None
 
-    else:
+    if not stale and np.isfinite(values).all():
         standardized = (values - mean) / std
 
         log_odds = (
@@ -386,6 +593,20 @@ def dashboard():
             np.exp(-np.logaddexp(0, -log_odds))
         )
 
+    # Holdings section appears first.
+    holdings_analysis(price, probability)
+
+    # Original price-only outlook remains below it.
+    st.divider()
+    st.subheader("Three-trading-day stock-price outlook")
+
+    if probability is None:
+        st.warning(
+            "The forecast is unavailable because the "
+            "observations are stale or incomplete."
+        )
+
+    else:
         if probability >= 0.55:
             outlook = "Positive"
         elif probability <= 0.45:
@@ -418,72 +639,16 @@ def dashboard():
         )
 
         st.caption(
-            "Estimate from the observed close to the third "
-            "subsequent trading close. No increase includes "
-            "unchanged prices. The estimate is not a "
-            "guaranteed investment outcome."
+            "This original forecast uses only the stock "
+            "model inputs. It estimates price direction "
+            "from the observed close to the third subsequent "
+            "trading close. No increase includes unchanged "
+            "prices; the estimate is not a guaranteed "
+            "investment outcome."
         )
 
-    # Holdings calculator is always visible.
-    st.subheader("My Holdings")
 
-    col1, col2 = st.columns(2)
-
-    shares = col1.number_input(
-        "Shares owned",
-        min_value=0.0,
-        value=10.0,
-        step=1.0
-    )
-
-    buying_price = col2.number_input(
-        "Average purchase price per share ($)",
-        min_value=0.01,
-        value=100.0,
-        step=1.0
-    )
-
-    purchase_cost = shares * buying_price
-    current_value = shares * latest_price
-    gain = current_value - purchase_cost
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Purchase cost",
-        f"${purchase_cost:,.2f}"
-    )
-
-    col2.metric(
-        "Value at observed close",
-        f"${current_value:,.2f}"
-    )
-
-    col3.metric(
-        "Unrealized gain/loss",
-        f"${gain:+,.2f}"
-    )
-
-    if purchase_cost > 0:
-        st.metric(
-            "Unrealized return",
-            f"{gain / purchase_cost:+.2%}"
-        )
-
-    bar_chart(
-        ["Purchase cost", "Current value"],
-        [purchase_cost, current_value],
-        "Value ($)"
-    )
-
-    st.caption(
-        "Uses the dated closing price above. Excludes "
-        "dividends, fees and taxes. Enter current shares "
-        "and average cost adjusted for stock splits."
-    )
-
-
-# ---------------- NOTEBOOK SOURCE DISPLAY ----------------
+# ---------------- NOTEBOOK DISPLAY ----------------
 
 def show_notebook():
     preferred = ROOT / NOTEBOOK_FILE
@@ -558,8 +723,8 @@ def show_notebook():
 st.title("Three-Day Stock Trend and Risk Monitor")
 
 st.write(
-    "Explore stock trends, estimate three-day price "
-    "direction, and review your holdings."
+    "Explore stock trends, estimate three-day "
+    "price direction, and review your holdings."
 )
 
 tab1, tab2, tab3, tab4 = st.tabs([
@@ -570,13 +735,9 @@ tab1, tab2, tab3, tab4 = st.tabs([
 ])
 
 
-# ---------------- TAB 1 ----------------
-
 with tab1:
     dashboard()
 
-
-# ---------------- TAB 2 ----------------
 
 with tab2:
     st.header("Application source code")
@@ -604,21 +765,20 @@ with tab2:
     show_notebook()
 
 
-# ---------------- TAB 3 ----------------
-
 with tab3:
     st.header("Sources and AI disclosure")
 
     st.markdown("""
 - **Historical data:**
   [WRDS](https://wrds-www.wharton.upenn.edu/) and
-  [CRSP](https://www.crsp.org/). The user-selected common-stock
-  sample is used for Colab training and evaluation.
+  [CRSP](https://www.crsp.org/).
+  The user-selected common-stock sample is used for
+  Colab training and evaluation.
 
 - **Updated daily prices:**
   [Yahoo Finance through yfinance](https://ranaroussi.github.io/yfinance/).
-  The app excludes today's observation to avoid an unfinished
-  daily bar.
+  The app excludes today's observation to avoid an
+  unfinished daily bar.
 
 - **Class foundation:** the Lecture 10 default-prediction
   notebook supplied the `statsmodels.Logit`, `.fit()` and
@@ -638,8 +798,8 @@ with tab3:
 
 - **Extensions:** pooled company-date training, moving-average
   input, rolling risk measures, training-only standardization,
-  purged calendar splits, clustered coefficient uncertainty
-  and JSON model export.
+  purged calendar splits, clustered coefficient uncertainty,
+  JSON model export, break-even analysis and holdings scenarios.
 
 - **AI assistance:** OpenAI Codex assisted with adapting class
   methods, coding, explanations, debugging and testing.
@@ -647,17 +807,16 @@ with tab3:
 """)
 
 
-# ---------------- TAB 4 ----------------
-
 with tab4:
     st.header("Concepts and User Guide")
 
     st.subheader("How to use the app")
 
     st.write(
-        "Select a stock, review its price and risk charts, "
-        "read the three-day outlook, and enter shares owned "
-        "and average buying price in My Holdings. "
+        "Select a stock and review its price and risk charts. "
+        "Enter shares owned and average buying price in "
+        "My Holdings, review break-even and what-if results, "
+        "then read the separate three-day stock-price outlook. "
         "The calculator updates automatically."
     )
 
@@ -675,9 +834,8 @@ with tab4:
 
 3. **Calculate three trailing predictors.**
    Recent three-day return, rolling 20-day annualized
-   volatility, and price relative to its 20-day moving
-   average. Each uses information available by the
-   observation close.
+   volatility, and price relative to its 20-day moving average.
+   Each uses information available by the observation close.
 
 4. **Create the outcome.**
    Label an increase over the following three trading
@@ -687,15 +845,15 @@ with tab4:
 
 5. **Separate dates.**
    Train through 2023, reserve 2024 for validation, and
-   inspect 2025 as an exploratory test. Remove labels
-   whose outcomes cross a period boundary.
-   The current simple specification and 50% classification
-   cutoff are fixed; validation results are diagnostic
-   rather than used for a parameter search.
+   inspect 2025 as an exploratory test.
+   Remove labels whose outcomes cross a period boundary.
+   The simple specification and 50% classification cutoff
+   are fixed; validation results are diagnostic rather than
+   used for a parameter search.
 
 6. **Standardize using training data only.**
-   Save the training means and standard deviations,
-   then reuse them for validation, testing and current inputs.
+   Save training means and standard deviations, then reuse
+   them for validation, testing and current inputs.
 
 7. **Fit one shared logistic regression.**
    Use the class `sm.Logit(y, X).fit()` method with an
@@ -720,7 +878,7 @@ with tab4:
     st.subheader("Daily return — class finance concept")
 
     st.latex(
-        r"r_t = \frac{P_t-P_{t-1}}{P_{t-1}}"
+        r"r_t=\frac{P_t-P_{t-1}}{P_{t-1}}"
     )
 
     st.write(
@@ -760,13 +918,11 @@ with tab4:
     st.subheader("Moving average — project extension")
 
     st.latex(
-        r"MA_{20,t}=\frac{1}{20}"
-        r"\sum_{j=0}^{19}P_{t-j}"
+        r"MA_{20,t}=\frac{1}{20}\sum_{j=0}^{19}P_{t-j}"
     )
 
     st.latex(
-        r"X_{\mathrm{trend},t}"
-        r"=\frac{P_t}{MA_{20,t}}-1"
+        r"X_{\mathrm{trend},t}=\frac{P_t}{MA_{20,t}}-1"
     )
 
     st.write(
@@ -787,21 +943,19 @@ with tab4:
     )
 
     st.latex(
-        r"\sigma_{20,t}="
-        r"\sqrt{252}\sqrt{\frac{1}{19}"
-        r"\sum_{j=0}^{19}"
+        r"\sigma_{20,t}=\sqrt{252}"
+        r"\sqrt{\frac{1}{19}\sum_{j=0}^{19}"
         r"(r_{t-j}-\bar r_{20,t})^2}"
     )
 
     st.write(
-        "First measure how far the latest 20 daily returns "
-        "vary around their mean. Then multiply the daily "
-        "standard deviation by √252 to annualize using "
-        "approximately 252 trading days per year. "
-        "The volatility chart shows this rolling estimate. "
-        "Higher volatility means larger fluctuations, "
-        "not a predicted loss; annualization is a convention, "
-        "not a maximum-loss bound."
+        "Measure how far the latest 20 daily returns vary "
+        "around their mean. Multiply the daily standard "
+        "deviation by √252 to annualize using approximately "
+        "252 trading days per year. The volatility chart "
+        "shows this rolling estimate. Higher volatility "
+        "means larger fluctuations, not a predicted loss. "
+        "Annualization is a convention, not a maximum-loss bound."
     )
 
     st.subheader("Standardization — project extension")
@@ -814,18 +968,16 @@ with tab4:
     st.write(
         "Xᵢ is an input, μ is its training mean and s its "
         "training standard deviation. A standardized value "
-        "of 1 is one training standard deviation above "
-        "average. The code uses population standard "
-        "deviation (ddof=0) for scaling, and never "
-        "recalculates these settings using test or "
-        "current data."
+        "of 1 is one training standard deviation above average. "
+        "The code uses population standard deviation "
+        "(ddof=0) for scaling and never recalculates these "
+        "settings using test or current data."
     )
 
     st.subheader("Logistic regression — Lecture 10 method")
 
     st.latex(
-        r"z=\beta_0+\beta_1Z_1"
-        r"+\beta_2Z_2+\beta_3Z_3"
+        r"z=\beta_0+\beta_1Z_1+\beta_2Z_2+\beta_3Z_3"
     )
 
     st.latex(
@@ -837,9 +989,9 @@ with tab4:
         "weights for standardized three-day return, "
         "volatility and relative price. The logistic "
         "function turns their weighted sum into an "
-        "increase probability between 0 and 1. "
-        "A positive coefficient raises the fitted probability "
-        "while other inputs are held fixed; this is an "
+        "increase probability between 0 and 1. A positive "
+        "coefficient raises the fitted probability while "
+        "other inputs are held fixed; this is an "
         "association, not a causal effect."
     )
 
@@ -847,17 +999,16 @@ with tab4:
         "The displayed no-increase probability is 1−p "
         "and includes unchanged prices. Positive outlook "
         "means p≥55%; cautious means p≤45%; otherwise "
-        "neutral. These labels are descriptive rules, "
-        "separate from the 50% cutoff used for historical "
-        "classification. Neither a label nor a probability "
-        "guarantees a profitable trade."
+        "neutral. These descriptive labels are separate "
+        "from the 50% cutoff used for historical classification. "
+        "Neither a label nor a probability guarantees "
+        "a profitable trade."
     )
 
     st.subheader("My Holdings — financial calculations")
 
     st.latex(
-        r"\mathrm{Purchase\ cost}"
-        r"=Q\times P_{\mathrm{buy}}"
+        r"\mathrm{Purchase\ cost}=Q\times P_{\mathrm{buy}}"
     )
 
     st.latex(
@@ -881,11 +1032,57 @@ with tab4:
         "Q is shares owned; Pbuy is your average purchase "
         "price; Pobserved is the dated closing price shown "
         "in the app. For 10 shares bought at $100 and now "
-        "valued at $110, cost is $1,000, value is $1,100 "
-        "and unrealized gain is $100 or 10%. "
-        "Percentage return requires positive purchase cost. "
-        "Dividends, fees and taxes are excluded; "
-        "inputs should account for stock splits."
+        "valued at $110, cost is $1,000, value is $1,100, "
+        "and unrealized gain is $100 or 10%. Percentage "
+        "return requires positive purchase cost. Dividends, "
+        "fees and taxes are excluded; inputs should "
+        "account for stock splits."
+    )
+
+    st.subheader(
+        "Holdings outlook and what-if analysis — project application"
+    )
+
+    st.latex(
+        r"\mathrm{Move\ to\ break\ even}"
+        r"=\frac{P_{\mathrm{buy}}}{P_{\mathrm{observed}}}-1"
+    )
+
+    st.latex(
+        r"P_{\mathrm{scenario}}"
+        r"=P_{\mathrm{observed}}(1+g)"
+    )
+
+    st.latex(
+        r"\mathrm{Scenario\ total\ gain/loss}"
+        r"=Q[P_{\mathrm{observed}}(1+g)-P_{\mathrm{buy}}]"
+    )
+
+    st.latex(
+        r"\mathrm{Additional\ gain/loss}"
+        r"=QP_{\mathrm{observed}}g"
+    )
+
+    st.write(
+        "g is the hypothetical three-day percentage change "
+        "expressed as a decimal. If 10 shares were bought "
+        "at $100 and the observed price is $90, recovering "
+        "cost requires 100/90−1 = 11.11%, not 10%. "
+        "A hypothetical 5% gain takes the price to $94.50, "
+        "leaving a total unrealized loss of $55 while "
+        "adding $45 from the observed value."
+    )
+
+    st.write(
+        "The stock model estimates price direction only. "
+        "It does not estimate return magnitude or the "
+        "probability that the future price exceeds your "
+        "purchase price. The holdings explanation connects "
+        "that outlook with your current gain/loss and "
+        "break-even requirement. Scenario values are "
+        "hypothetical rather than model forecasts. Share "
+        "quantity scales dollar gains/losses, and buying "
+        "price sets the cost basis."
     )
 
     st.subheader("Limitations and troubleshooting")
@@ -904,11 +1101,11 @@ with tab4:
 
     st.write(
         "Historical CRSP and current Yahoo inputs must "
-        "use compatible definitions; symbol changes or "
-        "corporate actions can cause differences. "
-        "Data are daily observations, not executable "
-        "quotes. The holdings calculator values your "
-        "position and does not optimize share quantities."
+        "use compatible definitions. Symbol changes or "
+        "corporate actions can cause differences. Data "
+        "are daily observations, not executable quotes. "
+        "The holdings calculator values your position "
+        "and does not optimize share quantities."
     )
 
     st.write(
@@ -916,6 +1113,6 @@ with tab4:
         "three-day stock_model_v1 export beside this app. "
         "If prices fail, refresh later or try another "
         "supported ticker. Commit your .ipynb notebook "
-        "to the deployed GitHub branch; empty code "
+        "to the deployed GitHub branch. Empty code "
         "cells are skipped automatically."
     )
