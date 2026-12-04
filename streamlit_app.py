@@ -8,42 +8,33 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
+
+# ---------------- PAGE SETTINGS ----------------
+
 st.set_page_config(
-    page_title="Stock Trend and Risk Monitor",
+    page_title="Stock Trend Monitor",
     page_icon="📈",
     layout="wide"
 )
 
 ROOT = Path(__file__).resolve().parent
 
-# Optional: paste your own links inside these quotes.
+# Optional: enter your own links.
 GITHUB_URL = ""
 COLAB_URL = ""
 
+NOTEBOOK_FILE = "Final project_Zihan Zhan.ipynb"
 
-@st.cache_data
-def load_models(content):
-    bundle = json.loads(content)
 
-    if bundle.get("schema") != "ac420_three_day_logit_v1":
-        raise ValueError(
-            "Use model_bundle.json exported by the new Colab notebook."
-        )
-
-    if not bundle.get("models"):
-        raise ValueError("The model bundle contains no models.")
-
-    return bundle
-
+# ---------------- PUBLIC MARKET DATA ----------------
 
 @st.cache_data(ttl=3600)
-def get_prices(ticker, today):
-    # Exclude today's bar to avoid an unfinished trading session.
+def prices(symbol, today):
     start = (
         pd.Timestamp(today) - pd.Timedelta(days=550)
     ).date().isoformat()
 
-    raw = yf.Ticker(ticker).history(
+    raw = yf.Ticker(symbol).history(
         start=start,
         end=today,
         auto_adjust=False
@@ -51,8 +42,8 @@ def get_prices(ticker, today):
 
     if raw.empty:
         raise ValueError(
-            "No Yahoo prices returned. The symbol may have changed, "
-            "or Yahoo may be unavailable."
+            "No prices returned. The ticker may have changed "
+            "or Yahoo Finance may be unavailable."
         )
 
     raw.index = (
@@ -61,241 +52,302 @@ def get_prices(ticker, today):
         .normalize()
     )
 
-    raw = raw[raw.index < pd.Timestamp(today)].sort_index()
-
-    d = pd.DataFrame({
-        "Price": pd.to_numeric(raw["Close"], errors="coerce")
-    })
-
-    d = d.dropna()
-    d = d[d.Price > 0]
-
-    r = d.Price.pct_change(fill_method=None)
-
-    d["20-day average"] = d.Price.rolling(20).mean()
-
-    d["return_3d"] = (
-        (1 + r).rolling(3).apply(np.prod, raw=True) - 1
-    )
-
-    d["volatility_20d"] = (
-        r.rolling(20).std(ddof=1) * np.sqrt(252)
-    )
-
-    d["price_to_ma20"] = (
-        d.Price / d["20-day average"] - 1
-    )
-
-    return d.replace([np.inf, -np.inf], np.nan)
-
-
-def predict(model, row):
-    values = row[model["features"]].to_numpy(dtype=float)
-
-    mean = np.array(model["training_mean"])
-    scale = np.array(model["training_std"])
-
-    if not np.isfinite(values).all() or (scale <= 0).any():
-        raise ValueError(
-            "Insufficient valid observations for the three predictors."
+    data = pd.DataFrame({
+        "Price": pd.to_numeric(
+            raw["Close"],
+            errors="coerce"
         )
+    }).dropna()
 
-    standardized = (values - mean) / scale
+    # Exclude today's possibly unfinished daily observation.
+    data = data[
+        (data.index < pd.Timestamp(today))
+        & (data["Price"] > 0)
+    ].sort_index()
 
-    log_odds = (
-        model["intercept"]
-        + standardized @ np.array(model["coefficients"])
+    daily_return = data["Price"].pct_change(
+        fill_method=None
     )
 
-    return float(np.exp(-np.logaddexp(0, -log_odds)))
+    data["20-day average"] = (
+        data["Price"].rolling(20).mean()
+    )
 
+    data["return_3d"] = (
+        (1 + daily_return)
+        .rolling(3)
+        .apply(np.prod, raw=True) - 1
+    )
+
+    data["volatility_20d"] = (
+        daily_return.rolling(20).std(ddof=1)
+        * np.sqrt(252)
+    )
+
+    data["price_to_ma20"] = (
+        data["Price"] / data["20-day average"] - 1
+    )
+
+    return data.replace(
+        [np.inf, -np.inf],
+        np.nan
+    )
+
+
+# ---------------- MAIN DASHBOARD ----------------
 
 def dashboard():
-    path = ROOT / "model_bundle.json"
+    model_path = ROOT / "model_bundle.json"
 
-    if not path.exists():
+    if not model_path.exists():
         st.error(
-            "Upload model_bundle.json from your Colab ZIP "
-            "to the same GitHub folder as this app."
+            "Upload the new model_bundle.json "
+            "beside streamlit_app.py."
         )
         return
 
     try:
-        bundle = load_models(path.read_text(encoding="utf-8"))
+        bundle = json.loads(
+            model_path.read_text(encoding="utf-8")
+        )
     except Exception as exc:
-        st.error(str(exc))
+        st.error(f"Could not read model_bundle.json: {exc}")
         return
 
-    models = bundle["models"]
+    if (
+        bundle.get("schema") != "stock_model_v1"
+        or bundle.get("horizon") != 3
+    ):
+        st.error(
+            "This app requires the three-day model file "
+            "with schema stock_model_v1. Export the updated "
+            "bundle from Colab and upload it to GitHub."
+        )
+        return
+
+    model = bundle.get("shared_model", {})
+    stocks = bundle.get("stocks", {})
+
+    required_settings = [
+        "features",
+        "training_mean",
+        "training_std",
+        "intercept",
+        "coefficients"
+    ]
+
+    if (
+        not stocks
+        or not all(
+            name in model
+            for name in required_settings
+        )
+    ):
+        st.error(
+            "The model file is incomplete. "
+            "Export it again from Colab."
+        )
+        return
 
     keys = sorted(
-        models,
-        key=lambda k: (models[k]["ticker"], k)
+        stocks,
+        key=lambda key: (
+            stocks[key]["ticker"],
+            key
+        )
     )
 
-    default = next(
+    default_index = next(
         (
-            i for i, k in enumerate(keys)
-            if models[k]["ticker"] == "AAPL"
+            i for i, key in enumerate(keys)
+            if stocks[key]["ticker"] == "AAPL"
         ),
         0
     )
 
-    key = st.selectbox(
+    selected_key = st.selectbox(
         "Choose a stock",
         keys,
-        index=default,
-        format_func=lambda k: (
-            f"{models[k]['ticker']} · PERMNO {k}"
+        index=default_index,
+        format_func=lambda key: (
+            f"{stocks[key]['ticker']} · PERMNO {key}"
         )
     )
 
-    model = models[key]
-    ticker = model["ticker"].replace(".", "-")
-
-    st.caption(
-        f"Historical CRSP ticker: {model['ticker']} "
-        f"· Yahoo symbol: {ticker}"
-    )
+    stock = stocks[selected_key]
+    symbol = stock["ticker"].replace(".", "-")
 
     if st.button("Refresh prices"):
-        get_prices.clear()
+        prices.clear()
 
     try:
         today = datetime.now(
             ZoneInfo("America/New_York")
         ).date().isoformat()
 
-        with st.spinner("Loading daily prices from Yahoo Finance…"):
-            d = get_prices(ticker, today)
+        with st.spinner("Loading daily stock prices…"):
+            data = prices(symbol, today)
 
-        if len(d) < 25:
+        if len(data) < 25:
             raise ValueError(
-                "At least 25 recent daily observations are required."
+                "At least 25 daily observations are required."
             )
 
     except Exception as exc:
-        st.error(f"Market data unavailable: {exc}")
+        st.error(str(exc))
         return
 
-    latest = d.iloc[-1]
-    price = float(latest.Price)
-    last_date = d.index[-1]
-
-    stale = (
-        pd.Timestamp(today) - last_date
-    ).days > 5
+    latest = data.iloc[-1]
+    latest_price = float(latest["Price"])
+    observation_date = data.index[-1]
 
     st.caption(
-        f"Observed close: {last_date.date()}. "
-        "Today's bar is excluded to avoid using an unfinished "
-        "trading session. Prices are not live order quotes."
+        f"Observed closing price: {observation_date.date()}. "
+        "Today's bar is excluded. This is not a live order quote."
     )
 
-    a, b, c = st.columns(3)
+    col1, col2, col3 = st.columns(3)
 
-    a.metric(
-        "Observed closing price",
-        f"${price:,.2f}"
+    col1.metric(
+        "Closing price",
+        f"${latest_price:,.2f}"
     )
 
-    b.metric(
-        "Trailing 3-day return",
-        f"{latest.return_3d:.2%}"
+    col2.metric(
+        "Trailing three-day return",
+        f"{latest['return_3d']:.2%}"
     )
 
-    c.metric(
-        "20-day annualized volatility",
-        f"{latest.volatility_20d:.1%}"
+    col3.metric(
+        "Annualized 20-day volatility",
+        f"{latest['volatility_20d']:.1%}"
     )
 
-    window = st.selectbox(
+    # ---------------- STOCK CHARTS ----------------
+
+    period = st.selectbox(
         "Chart period",
         ["3 months", "6 months", "1 year"],
         index=2
     )
 
-    observations = {
+    period_lengths = {
         "3 months": 63,
         "6 months": 126,
         "1 year": 252
     }
 
-    view = d.tail(observations[window])
+    view = data.tail(period_lengths[period])
 
     st.subheader("Price trend")
 
     st.line_chart(
-        view[["Price", "20-day average"]],
-        y_label="Split-adjusted price ($)"
+        view[["Price", "20-day average"]]
     )
 
-    st.subheader("Changing risk")
+    st.subheader("Rolling volatility (%)")
 
     volatility_chart = (
-        view[["volatility_20d"]] * 100
-    ).rename(columns={
-        "volatility_20d": "Annualized volatility (%)"
-    })
+        view[["volatility_20d"]]
+        .rename(columns={
+            "volatility_20d": "Annualized volatility"
+        })
+        * 100
+    )
 
     st.line_chart(volatility_chart)
 
-    st.subheader("Three-day price outlook")
+    # ---------------- THREE-DAY PREDICTION ----------------
 
-    if stale:
+    st.subheader("Three-trading-day outlook")
+
+    values = latest[
+        model["features"]
+    ].to_numpy(dtype=float)
+
+    stale = (
+        pd.Timestamp(today) - observation_date
+    ).days > 5
+
+    if stale or not np.isfinite(values).all():
         st.warning(
-            "These observations are over five calendar days old. "
-            "A current forecast is withheld."
+            "A current forecast is unavailable because "
+            "the inputs are stale or incomplete."
         )
 
     else:
-        try:
-            p = predict(model, latest)
+        standardized = (
+            values
+            - np.array(model["training_mean"])
+        ) / np.array(model["training_std"])
 
-            if p >= model["threshold_high"]:
-                outlook = "Positive"
-            elif p <= model["threshold_low"]:
-                outlook = "Cautious"
-            else:
-                outlook = "Neutral"
+        log_odds = (
+            model["intercept"]
+            + standardized
+            @ np.array(model["coefficients"])
+        )
 
-            a, b, c = st.columns(3)
+        increase_probability = float(
+            np.exp(-np.logaddexp(0, -log_odds))
+        )
 
-            a.metric(
-                "Estimated increase probability",
-                f"{p:.1%}"
-            )
+        no_increase_probability = (
+            1 - increase_probability
+        )
 
-            b.metric(
-                "No-increase probability",
-                f"{1-p:.1%}"
-            )
+        if increase_probability >= 0.55:
+            outlook = "Positive"
+        elif increase_probability <= 0.45:
+            outlook = "Cautious"
+        else:
+            outlook = "Neutral"
 
-            c.metric("Outlook", outlook)
+        col1, col2, col3 = st.columns(3)
 
-            probabilities = pd.DataFrame(
-                {"Probability (%)": [p * 100, (1-p) * 100]},
-                index=["Increase", "No increase"]
-            )
+        col1.metric(
+            "Estimated increase probability",
+            f"{increase_probability:.1%}"
+        )
 
-            st.bar_chart(probabilities)
+        col2.metric(
+            "No-increase probability",
+            f"{no_increase_probability:.1%}"
+        )
 
-            st.caption(
-                "Forecast: observed close to the third subsequent "
-                "trading session's close. No increase includes unchanged "
-                "or lower prices. Outlook rules are illustrative; "
-                "probabilities do not guarantee profits."
-            )
+        col3.metric("Outlook", outlook)
 
-        except ValueError as exc:
-            st.warning(str(exc))
+        probability_chart = pd.DataFrame(
+            {
+                "Probability (%)": [
+                    increase_probability * 100,
+                    no_increase_probability * 100
+                ]
+            },
+            index=["Increase", "No increase"]
+        )
 
-    with st.expander("How the prediction is calculated"):
+        st.bar_chart(probability_chart)
+
+        st.caption(
+            "Forecast: observed close to the third subsequent "
+            "trading session's close. No increase includes "
+            "unchanged or lower prices. These probabilities "
+            "are estimates, not guaranteed outcomes or "
+            "trading instructions."
+        )
+
+    with st.expander("How the model works"):
         st.write(
-            "The app applies the Colab model's saved coefficients "
-            "to the same three predictors, standardized using "
-            "training-period means and standard deviations. "
-            "No training occurs in Streamlit."
+            "One shared logistic regression model is trained "
+            "across companies in Google Colab using the class "
+            "statsmodels Logit method. Streamlit applies the "
+            "saved coefficients and training-period scaling. "
+            "No model training occurs inside this app."
+        )
+
+        st.write(
+            "The model assumes the predictors have common "
+            "relationships with future direction across stocks."
         )
 
         st.dataframe(
@@ -304,73 +356,86 @@ def dashboard():
             .to_frame()
         )
 
-        st.caption(
-            f"Model fitted on CRSP dates "
-            f"{model['train_start']}–{model['train_end']}."
-        )
+    # ---------------- HOLDINGS CALCULATOR ----------------
 
-    st.subheader("Optional: your holdings")
+    st.subheader("Optional holdings calculator")
 
-    if st.checkbox("Calculate my current investment value"):
-        a, b = st.columns(2)
+    if st.checkbox("Calculate my investment value"):
+        col1, col2 = st.columns(2)
 
-        shares = a.number_input(
+        shares = col1.number_input(
             "Shares owned",
             min_value=0.0,
             value=10.0,
             step=1.0
         )
 
-        cost = b.number_input(
+        buying_price = col2.number_input(
             "Average purchase price per share ($)",
-            min_value=0.0,
+            min_value=0.01,
             value=100.0,
             step=1.0
         )
 
-        invested = shares * cost
-        value = shares * price
-        gain = value - invested
+        purchase_cost = shares * buying_price
+        current_value = shares * latest_price
 
-        a, b, c = st.columns(3)
+        unrealized_gain = (
+            current_value - purchase_cost
+        )
 
-        a.metric("Purchase cost", f"${invested:,.2f}")
-        b.metric("Value at observed close", f"${value:,.2f}")
-        c.metric("Unrealized gain/loss", f"${gain:+,.2f}")
+        col1, col2, col3 = st.columns(3)
 
-        if invested > 0:
+        col1.metric(
+            "Purchase cost",
+            f"${purchase_cost:,.2f}"
+        )
+
+        col2.metric(
+            "Value at observed close",
+            f"${current_value:,.2f}"
+        )
+
+        col3.metric(
+            "Unrealized gain/loss",
+            f"${unrealized_gain:+,.2f}"
+        )
+
+        if purchase_cost > 0:
             st.metric(
                 "Unrealized return",
-                f"{gain / invested:+.2%}"
-            )
-        else:
-            st.caption(
-                "Percentage return requires positive holdings "
-                "and purchase cost."
+                f"{unrealized_gain / purchase_cost:+.2%}"
             )
 
         holdings_chart = pd.DataFrame(
-            {"Dollars": [invested, value]},
+            {
+                "Dollars": [
+                    purchase_cost,
+                    current_value
+                ]
+            },
             index=["Purchase cost", "Current value"]
         )
 
         st.bar_chart(holdings_chart)
 
         st.caption(
-            "Uses the dated closing price above. Excludes dividends, "
-            "fees and taxes. Enter current shares and average cost "
-            "adjusted for any splits. This calculator does not "
-            "recommend a share quantity."
+            "Excludes dividends, fees and taxes. Enter "
+            "current shares and average purchase cost "
+            "adjusted for any stock splits. The calculator "
+            "does not recommend an exact share quantity."
         )
 
-    st.subheader("Historical prediction check")
+    # ---------------- HISTORICAL EVALUATION ----------------
 
-    scores = model["test_metrics"]
+    st.subheader("Historical accuracy check")
+
+    scores = stock["test_metrics"]
 
     st.caption(
-        f"Held-out CRSP period: "
-        f"{model['test_start']}–{model['test_end']} "
-        f"· {scores['test_rows']} overlapping three-day outcomes."
+        f"Exploratory test period: "
+        f"{stock['test_start']}–{stock['test_end']} · "
+        f"{scores['rows']} overlapping three-day outcomes."
     )
 
     comparison = pd.DataFrame(
@@ -381,7 +446,7 @@ def dashboard():
             ]
         },
         index=[
-            "Logistic model",
+            "Shared logistic model",
             "Training-majority baseline"
         ]
     )
@@ -391,49 +456,51 @@ def dashboard():
 
     if scores["accuracy"] <= scores["baseline_accuracy"]:
         st.warning(
-            "This stock's model did not outperform the simple "
-            "baseline on test accuracy."
+            "The model did not beat this stock's simple "
+            "baseline on historical test accuracy."
         )
 
     st.caption(
-        "Classification uses a 50% cutoff. The baseline always "
-        "predicts the majority direction from training. Historical "
-        "accuracy is not a success guarantee for today's prediction."
+        "Classification accuracy uses a fixed 50% cutoff. "
+        "The baseline always predicts the stock's "
+        "training-majority direction. Accuracy gains may "
+        "mainly reflect base rates. Previously inspected "
+        "2025 results are exploratory; a fresh future "
+        "period is needed to confirm performance."
     )
 
-    with st.expander("Training data coverage"):
-        st.json(bundle["quality"])
 
-        st.write(
-            "A fixed downloaded company sample is used, not historical "
-            "S&P 500 membership. Data coverage is taken from the "
-            "export, not assumed to be 15 years."
-        )
+# ---------------- FOUR REQUIRED TABS ----------------
 
-
-st.title("Stock Trend and Risk Monitor")
+st.title("Three-Day Stock Trend and Risk Monitor")
 
 st.write(
-    "Analyze stock trends, estimate three-day price direction, "
-    "and review your investment value."
+    "Explore stock trends, estimate three-day price direction, "
+    "and calculate the value of your current holdings."
 )
 
 tab1, tab2, tab3, tab4 = st.tabs([
     "1. Stock Dashboard",
     "2. Source Code",
-    "3. Sources & AI Disclosure",
+    "3. Sources & AI",
     "4. Concepts & Help"
 ])
+
+
+# ---------------- TAB 1 ----------------
 
 with tab1:
     dashboard()
 
+
+# ---------------- TAB 2 ----------------
+
 with tab2:
-    st.header("Full Python source code")
+    st.header("Application source code")
 
     if GITHUB_URL:
         st.markdown(
-            f"[Project GitHub repository]({GITHUB_URL})"
+            f"[Open the GitHub repository]({GITHUB_URL})"
         )
 
     st.code(
@@ -442,120 +509,172 @@ with tab2:
         line_numbers=True
     )
 
-    st.subheader("Colab training code")
+    st.header("Colab training code")
 
     if COLAB_URL:
         st.markdown(
-            f"[Open the training notebook]({COLAB_URL})"
+            f"[Open the Colab notebook]({COLAB_URL})"
         )
 
-    notebook = ROOT / "Final project_Zihan Zhan.ipynb"
+    notebook_path = ROOT / NOTEBOOK_FILE
 
-    if notebook.exists():
-        content = json.loads(
-            notebook.read_text(encoding="utf-8")
+    if notebook_path.exists():
+        notebook = json.loads(
+            notebook_path.read_text(encoding="utf-8")
         )
 
-        for i, cell in enumerate(content.get("cells", []), 1):
+        for number, cell in enumerate(
+            notebook.get("cells", []),
+            start=1
+        ):
             if cell.get("cell_type") == "code":
-                st.markdown(f"**Notebook cell {i}**")
+                st.markdown(
+                    f"**Notebook cell {number}**"
+                )
 
                 st.code(
                     "".join(cell.get("source", [])),
                     language="python",
                     line_numbers=True
                 )
+
     else:
         st.info(
-            "Upload AC420_Colab_Training.ipynb to this repository "
-            "to display all training code here."
+            f"Upload your training notebook as {NOTEBOOK_FILE} "
+            "to display its code here."
         )
+
+
+# ---------------- TAB 3 ----------------
 
 with tab3:
     st.header("Sources and AI disclosure")
 
     st.markdown("""
-- **WRDS CRSP:** historical daily stock observations used for
-  training and evaluation in Colab.
-  [WRDS](https://wrds-www.wharton.upenn.edu/) ·
-  [CRSP](https://www.crsp.org/)
+**Data sources**
 
-- **Yahoo Finance via yfinance:** public daily prices used for
-  charts, predictors and the holdings calculator.
-  [yfinance documentation](https://ranaroussi.github.io/yfinance/)
+- [WRDS](https://wrds-www.wharton.upenn.edu/) and
+  [CRSP](https://www.crsp.org/): historical daily stock data
+  used for training and evaluation in Google Colab.
+- [Yahoo Finance through yfinance](https://ranaroussi.github.io/yfinance/):
+  public daily stock prices used for current charts,
+  model inputs and the holdings calculator.
 
-- **AC420 Lecture 10 default-prediction notebook:**
-  `statsmodels.Logit`, `.fit()` and `.summary2()` provide the
-  class training foundation. The outcome and predictors were
-  adapted to stocks.
+**Class foundation**
 
-- **Professor Wysocki's example:** reference for the four-tab
-  documentation structure and displaying the running source file.
-  [Example repository](https://github.com/wysocki-bu/AC420_example)
+The Lecture 10 default-prediction notebook provided the
+`statsmodels.Logit`, `.fit()` and `.summary2()` approach.
+Financial returns and volatility also build on class concepts.
 
-- **Libraries:**
-  [Streamlit](https://docs.streamlit.io/),
-  [pandas](https://pandas.pydata.org/docs/),
-  [NumPy](https://numpy.org/doc/), and
-  [statsmodels](https://www.statsmodels.org/stable/)
-  for Colab training.
+**Python libraries**
 
-- **AI assistance:** OpenAI Codex assisted with project planning,
-  adapting class methods, generating code and explanations,
-  debugging and testing. The student should review and understand
-  the submitted code.
+- [Streamlit](https://docs.streamlit.io/):
+  app layout, widgets and charts.
+- [pandas](https://pandas.pydata.org/docs/):
+  data cleaning and time-series calculations.
+- [NumPy](https://numpy.org/doc/):
+  numerical calculations and probability conversion.
+- [statsmodels](https://www.statsmodels.org/stable/):
+  logistic regression training in Colab.
 
-**Project extensions:** three-day stock outcomes, moving-average
-inputs, training-only standardization, chronological testing with
-overlapping labels removed across boundaries, and coefficient
-export from Colab to Streamlit.
+**Layout reference**
+
+[Professor Wysocki's example repository](https://github.com/wysocki-bu/AC420_example)
+provided a reference for the four-tab documentation structure.
+
+**Project extensions**
+
+One pooled company-date model, training-only standardization,
+calendar splits with crossing labels removed, clustered
+coefficient uncertainty, and exporting the fitted model to JSON.
+
+**AI assistance**
+
+OpenAI Codex helped adapt the class code, plan the project,
+generate explanations, debug and test the workflow.
+The student should review and understand the submitted work.
 """)
+
+
+# ---------------- TAB 4 ----------------
 
 with tab4:
     st.header("Concepts and user guide")
 
     st.markdown("""
-**How to use:** select a stock, inspect the price and volatility
-charts, read the outlook, and optionally enter shares and average
-buying price. Compare historical model accuracy with the baseline.
+**How to use the app**
 
-**Return:** percentage price change. The trailing three-day return
-compounds the most recent three daily returns.
+1. Select a stock.
+2. Review its price trend and volatility.
+3. Read the estimated three-day outlook.
+4. Optionally enter shares owned and average purchase price.
+5. Compare historical model accuracy with the baseline.
 
-**Moving average:** mean of the latest 20 trading-day closing
-prices. Price divided by this average minus one measures relative
-trend.
+**Stock return**
 
-**Volatility:** standard deviation of 20 daily returns, multiplied
-by √252. Higher volatility means larger fluctuations, not a
-certain decline.
+The percentage change in price. The trailing three-day
+return compounds the most recent three daily returns.
 
-**Logistic regression:** converts a weighted combination of
-standardized inputs into a probability between zero and one.
-It is fitted in Colab using the Lecture 10 statsmodels method.
+**Moving average**
 
-**Outlook:** positive at 55% or higher; cautious at 45% or lower;
-otherwise neutral. These fixed rules are not optimized trading
-instructions.
+The average of the latest 20 trading-day closing prices.
+Price relative to this average is one model input.
 
-**Holdings:** purchase cost = shares × average buying price;
-current value = shares × observed closing price;
-unrealized gain/loss = current value − cost.
+**Volatility**
 
-**Historical evaluation:** earlier dates train, middle dates
-validate, and later dates test. Outcomes that cross split boundaries
-are excluded. Three-day labels overlap, so test observations are
-not independent.
+The standard deviation of the latest 20 daily returns,
+multiplied by √252 to express an annualized measure.
+Higher volatility means larger fluctuations, not a certain loss.
 
-**Limitations:** current inputs and historical training use
-different data providers. Tickers and adjustment conventions can
-change. We use daily data strictly before today, so this is not a
-live quote or execution system. No trading profit, exact share
-recommendation, tax analysis or optimal allocation is promised.
-Some models perform worse than a baseline.
+**Logistic regression**
 
-**Troubleshooting:** if model files are missing, upload the
-extracted Colab files beside this app. If Yahoo is unavailable,
-refresh later. Stocks without enough CRSP training history do not
-appear in the selection list.
+The model converts standardized financial predictors into
+a probability of a price increase. One shared model assumes
+common predictor relationships across companies.
+
+**Outlook labels**
+
+- Positive: estimated increase probability of at least 55%.
+- Cautious: estimated increase probability of 45% or less.
+- Neutral: between those thresholds.
+
+These descriptive rules differ from the fixed 50% cutoff
+used to calculate historical classification accuracy.
+
+**Holdings calculations**
+
+Purchase cost = shares × average purchase price.
+
+Current value = shares × observed closing price.
+
+Unrealized gain/loss = current value − purchase cost.
+
+**Historical evaluation**
+
+Training uses observations through 2023. Validation uses 2024.
+Previously inspected 2025 observations are an exploratory test.
+Outcomes crossing period boundaries are excluded.
+
+Three-day outcomes overlap, and companies share market shocks.
+Neither high historical accuracy nor small training p-values
+alone establishes profitable trading. Predictor significance
+remains weak in the checked pooled fit.
+
+**Limitations**
+
+The company sample is fixed. Historical coverage depends on
+the uploaded CRSP file. Training and current observations come
+from different providers, whose adjustment conventions may differ.
+
+This app does not provide intraday execution, tax analysis,
+optimal portfolio allocation, or guaranteed accuracy or profits.
+A new untouched future period is needed to confirm performance.
+
+**Troubleshooting**
+
+If the model format is rejected, upload the new
+`model_bundle.json` exported from your revised Colab code.
+
+If Yahoo Finance returns no data, try again later or select
+another supported ticker. Use Refresh prices to clear the cache.
 """)
