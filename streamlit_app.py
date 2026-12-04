@@ -9,7 +9,6 @@ import streamlit as st
 import yfinance as yf
 
 
-# ---------------- PAGE SETTINGS ----------------
 
 st.set_page_config(
     page_title="Stock Trend Monitor",
@@ -26,7 +25,6 @@ COLAB_URL = ""
 NOTEBOOK_FILE = "Final project_Zihan Zhan.ipynb"
 
 
-# ---------------- PUBLIC MARKET DATA ----------------
 
 @st.cache_data(ttl=3600)
 def prices(symbol, today):
@@ -59,7 +57,7 @@ def prices(symbol, today):
         )
     }).dropna()
 
-    # Exclude today's possibly unfinished daily observation.
+    
     data = data[
         (data.index < pd.Timestamp(today))
         & (data["Price"] > 0)
@@ -94,7 +92,6 @@ def prices(symbol, today):
     )
 
 
-# ---------------- MAIN DASHBOARD ----------------
 
 def dashboard():
     model_path = ROOT / "model_bundle.json"
@@ -223,7 +220,6 @@ def dashboard():
         f"{latest['volatility_20d']:.1%}"
     )
 
-    # ---------------- STOCK CHARTS ----------------
 
     period = st.selectbox(
         "Chart period",
@@ -257,7 +253,6 @@ def dashboard():
 
     st.line_chart(volatility_chart)
 
-    # ---------------- THREE-DAY PREDICTION ----------------
 
     st.subheader("Three-trading-day outlook")
 
@@ -356,7 +351,6 @@ def dashboard():
             .to_frame()
         )
 
-    # ---------------- HOLDINGS CALCULATOR ----------------
 
     st.subheader("Optional holdings calculator")
 
@@ -426,7 +420,6 @@ def dashboard():
             "does not recommend an exact share quantity."
         )
 
-    # ---------------- HISTORICAL EVALUATION ----------------
 
     st.subheader("Historical accuracy check")
 
@@ -470,8 +463,6 @@ def dashboard():
     )
 
 
-# ---------------- FOUR REQUIRED TABS ----------------
-
 st.title("Three-Day Stock Trend and Risk Monitor")
 
 st.write(
@@ -487,13 +478,9 @@ tab1, tab2, tab3, tab4 = st.tabs([
 ])
 
 
-# ---------------- TAB 1 ----------------
-
 with tab1:
     dashboard()
 
-
-# ---------------- TAB 2 ----------------
 
 with tab2:
     st.header("Application source code")
@@ -516,9 +503,17 @@ with tab2:
             f"[Open the Colab notebook]({COLAB_URL})"
         )
 
-    notebook_path = ROOT / NOTEBOOK_FILE
+    notebook_files = sorted(ROOT.rglob("*.ipynb"))
 
-    if notebook_path.exists():
+    if notebook_files:
+        notebook_path = st.selectbox(
+            "Training notebook",
+            notebook_files,
+            format_func=lambda path: str(
+                path.relative_to(ROOT)
+            )
+        )
+
         notebook = json.loads(
             notebook_path.read_text(encoding="utf-8")
         )
@@ -528,25 +523,20 @@ with tab2:
             start=1
         ):
             if cell.get("cell_type") == "code":
-                st.markdown(
-                    f"**Notebook cell {number}**"
-                )
+                st.markdown(f"**Notebook cell {number}**")
 
                 st.code(
                     "".join(cell.get("source", [])),
                     language="python",
                     line_numbers=True
                 )
-
     else:
-        st.info(
-            f"Upload your training notebook as {NOTEBOOK_FILE} "
-            "to display its code here."
+        st.warning(
+            "No notebook was found in the deployed app folder. "
+            "Check that it is committed to the same GitHub "
+            "branch used by Streamlit."
         )
-
-
-# ---------------- TAB 3 ----------------
-
+        
 with tab3:
     st.header("Sources and AI disclosure")
 
@@ -595,8 +585,6 @@ generate explanations, debug and test the workflow.
 The student should review and understand the submitted work.
 """)
 
-
-# ---------------- TAB 4 ----------------
 
 with tab4:
     st.header("Concepts and user guide")
