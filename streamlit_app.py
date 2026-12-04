@@ -12,7 +12,7 @@ import yfinance as yf
 # ---------------- SETTINGS ----------------
 
 st.set_page_config(
-    page_title="Stock Trend Monitor",
+    page_title="📈Stock Trend Monitor",
     page_icon="📈",
     layout="wide"
 )
