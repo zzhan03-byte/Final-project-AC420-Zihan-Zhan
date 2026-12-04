@@ -1,0 +1,18 @@
+{
+  "quality": {
+    "original_rows": 1792900,
+    "clean_rows": 1787902,
+    "securities": 523,
+    "start": "2010-01-04",
+    "end": "2025-12-31"
+  },
+  "fitted_models": 1,
+  "stocks_available": 475,
+  "horizon": 3,
+  "training_rows": 1532062,
+  "validation_rows": 120570,
+  "test_rows": 120749,
+  "classification_cutoff": 0.5,
+  "evaluation_status": "Exploratory; fresh future evaluation is needed",
+  "method": "Shared statsmodels Logit; stock/date clustered coefficient uncertainty"
+}
