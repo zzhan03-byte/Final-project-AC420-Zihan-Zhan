@@ -4,7 +4,7 @@
 
 ## Project Overview
 
-This interactive Streamlit app helps users explore stock price trends, recent volatility, and estimate the probability of price increase for the next three trading days. Users can also enter their shares owned and average purchase price to review their investment’s current value, unrealized gain,  loss, and break-even price.
+This interactive Streamlit app helps users explore stock price trends, recent volatility, and estimate the probability of price increase for the next three trading days. You can also enter their shares owned and average purchase price to review their investment’s current value, unrealized gain,  loss, and break-even price.
 
 ## Data Sources
 
@@ -27,9 +27,9 @@ Its three predictors are:
 
 - Select or search a stock (S&P 500, available options is under) and chart period.
 - View closing price, recent return, and annualized volatility.
-- Compare the stock price with its 20-day moving average.
-- Explore changes in rolling volatility.
-- View the three-day probabilities in the donut chart.
+- Compare the stock price with its 20 days moving average.
+- See changes in rolling volatility.
+- View the three day probabilities in the donut chart.
 - Review a Positive, Neutral, or Cautious outlook of outcome of your selection.
 
 ### My Holdings
