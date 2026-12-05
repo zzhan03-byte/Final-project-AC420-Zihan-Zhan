@@ -711,14 +711,6 @@ def dashboard():
             maximum=100,
         )
 
-        st.caption(
-            "This forecast uses only the stock model inputs. "
-            "It estimates price direction from the observed "
-            "close to the third subsequent trading close. "
-            "No increase includes unchanged prices; the "
-            "estimate is not a guaranteed investment outcome."
-        )
-
     st.divider()
     holdings_analysis(price, probability)
 
