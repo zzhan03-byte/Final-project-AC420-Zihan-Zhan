@@ -511,19 +511,6 @@ def holdings_analysis(price, probability):
         f"${shares * (ending_price - price):+,.2f}",
     )
 
-    changes = [-0.10, -0.05, 0.0, 0.05, 0.10]
-
-    scenario_pl = [
-        shares * (price * (1 + change) - buying)
-        for change in changes
-    ]
-
-    bar_chart(
-        ["−10%", "−5%", "0%", "+5%", "+10%"],
-        scenario_pl,
-        "Total gain/loss relative to purchase cost ($)",
-    )
-
     st.caption(
         "These are user-selected what-if changes and fixed "
         "scenarios, not model return forecasts, probability "
