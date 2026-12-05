@@ -835,6 +835,9 @@ with t3:
     st.header("Sources and AI disclosure")
 
     st.markdown("""
+- **AI assistance:** OpenAI Codex and Google Gemeini assisted with coding, explanations, debugging and testing. 
+Also with streamlit.app layout design.
+
 - **Historical data:** [WRDS](https://wrds-www.wharton.upenn.edu/)
   and [CRSP](https://www.crsp.org/). 
 
@@ -847,13 +850,7 @@ with t3:
   [statsmodels](https://www.statsmodels.org/stable/)
   for Colab training.
 
-- **Extensions:** Pooled company-date training, moving-average input,
-  rolling risk measures, training-only standardization, purged
-  calendar splits, clustered coefficient uncertainty, JSON model
-  export, and interactive holdings scenarios.
-
-- **AI assistance:** OpenAI Codex and Google Gemeini assisted with coding, explanations, debugging and testing. 
-Also with streamlit.app layout design.
+- **Reference:** AC420 class metrials and vibe coding methods for codes generate by AI
 """)
 
 
@@ -863,11 +860,11 @@ with t4:
     st.subheader("How to use the app")
 
     st.write(
-        "Select a stock, review its price and risk charts and "
-        "three-day stock-price outlook, then enter shares owned "
+        "Select a stock, review its price, risk charts and "
+        "three-day stock price outlook, then enter your shares owned, "
         "and average buying price in My Holdings. Review "
-        "current gain/loss, break-even requirement and what-if "
-        "results. The calculator updates automatically."
+        "current the descriptions and outcomes. "
+        "The calculator updates automatically."
     )
 
     st.subheader("Daily return")
@@ -951,7 +948,7 @@ with t4:
         "maximum-loss bound."
     )
 
-    st.subheader("Standardization — project extension")
+    st.subheader("Standardization")
 
     st.latex(
         r"Z_i=\frac{X_i-\mu_{i,\mathrm{train}}}"
@@ -1029,7 +1026,7 @@ with t4:
     )
 
     st.subheader(
-        "Holdings outlook and what-if analysis — project application"
+        "Holdings outlook and what-if analysis"
     )
 
     st.latex(
@@ -1059,69 +1056,4 @@ with t4:
         "hypothetical 5% gain takes the price to $94.50, "
         "leaving a total unrealized loss of $55 while "
         "adding $45 from the observed value."
-    )
-
-    st.write(
-        "The stock model estimates price direction only. "
-        "It does not estimate return magnitude or the "
-        "probability that the future price exceeds your "
-        "own purchase price. The holdings explanation "
-        "connects that outlook with your current gain/loss "
-        "and break-even requirement. Scenario values are "
-        "hypothetical rather than model forecasts. Share "
-        "quantity scales dollar gains/losses, and buying "
-        "price sets the cost basis."
-    )
-
-    st.subheader("How to read the charts")
-
-    st.markdown("""
-- **Price trend:** Compare the stock price with its 20-day
-  moving average to understand recent direction.
-
-- **Volatility:** Higher values indicate greater recent
-  price fluctuations.
-
-- **Probability donut:** The teal portion is the estimated
-  probability of an increase over the next three trading days.
-  The gray portion represents no increase.
-
-- **Holdings comparison:** The connected dots compare purchase
-  cost with current investment value on the same dollar scale.
-
-- **What-if line:** Each point shows total gain/loss at a
-  hypothetical stock-price change. Teal points indicate gains;
-  pink points indicate losses. The dashed zero line marks
-  break-even.
-""")
-
-    st.subheader("Limitations and troubleshooting")
-
-    st.write(
-        "This is a fixed selected stock sample, not "
-        "reconstructed historical S&P 500 membership. Nearby "
-        "three-day outcomes overlap and stocks share shocks. "
-        "Previously inspected test dates provide exploratory "
-        "evidence; new future data is needed for confirmation. "
-        "P-values do not measure the chance that a forecast "
-        "is correct, and no accuracy target or profitable "
-        "trading edge is guaranteed."
-    )
-
-    st.write(
-        "Historical CRSP and current Yahoo inputs must use "
-        "compatible definitions; symbol changes or corporate "
-        "actions can cause differences. Data are daily "
-        "observations, not executable quotes. The holdings "
-        "calculator values your position and does not "
-        "optimize share quantities."
-    )
-
-    st.write(
-        "If a model-file error appears, upload the current "
-        "three-day stock_model_v1 export beside this app. "
-        "If prices fail, refresh later or try another supported "
-        "ticker. Commit your .ipynb notebook to the deployed "
-        "GitHub branch; empty code cells are skipped "
-        "automatically."
     )
