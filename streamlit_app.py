@@ -23,10 +23,6 @@ COLAB_URL = ""   # Paste your Colab notebook link here if desired.
 NOTEBOOK_FILE = "Final project_Zihan Zhan.ipynb"
 
 
-# --------------------------------------------------
-# Updated daily prices and model inputs
-# --------------------------------------------------
-
 @st.cache_data(ttl=3600)
 def get_prices(symbol, today):
     start = (
@@ -83,9 +79,6 @@ def get_prices(symbol, today):
     return data.replace([np.inf, -np.inf], np.nan)
 
 
-# --------------------------------------------------
-# Charts
-# --------------------------------------------------
 
 def bar_chart(labels, values, value_title, maximum=None):
     """
@@ -358,11 +351,6 @@ def bar_chart(labels, values, value_title, maximum=None):
 
     st.vega_lite_chart(data, spec, width="stretch")
 
-
-# --------------------------------------------------
-# Holdings calculator
-# --------------------------------------------------
-
 def holdings_analysis(price, probability):
     st.subheader("My Holdings")
 
@@ -519,11 +507,6 @@ def holdings_analysis(price, probability):
         "calculations exclude dividends, fees and taxes; "
         "use split-adjusted holdings and average cost."
     )
-
-
-# --------------------------------------------------
-# Main dashboard
-# --------------------------------------------------
 
 def dashboard():
     path = ROOT / "model_bundle.json"
@@ -739,11 +722,6 @@ def dashboard():
     st.divider()
     holdings_analysis(price, probability)
 
-
-# --------------------------------------------------
-# Display the uploaded training notebook
-# --------------------------------------------------
-
 def show_notebook():
     preferred = ROOT / NOTEBOOK_FILE
 
@@ -812,11 +790,6 @@ def show_notebook():
     except Exception as exc:
         st.error(f"Could not read the notebook: {exc}")
 
-
-# --------------------------------------------------
-# App tabs
-# --------------------------------------------------
-
 st.title("Three-Day Stock Trend and Risk Monitor")
 
 st.write(
@@ -838,8 +811,6 @@ with t1:
 
 with t2:
     st.header("Application source code")
-
-    st.markdown(f"[Open the app]({APP_URL})")
 
     if GITHUB_URL:
         st.markdown(
@@ -865,16 +836,10 @@ with t3:
 
     st.markdown("""
 - **Historical data:** [WRDS](https://wrds-www.wharton.upenn.edu/)
-  and [CRSP](https://www.crsp.org/). The user-selected
-  common-stock sample is used for Colab training and evaluation.
+  and [CRSP](https://www.crsp.org/). 
 
 - **Updated daily prices:**
   [Yahoo Finance through yfinance](https://ranaroussi.github.io/yfinance/).
-  The app excludes today's observation to avoid an unfinished daily bar.
-
-- **Class foundation:** The Lecture 10 default-prediction notebook
-  supplied the `statsmodels.Logit`, `.fit()` and `.summary2()` method.
-  Returns and volatility build on class finance concepts.
 
 - **Libraries:** [Streamlit](https://docs.streamlit.io/),
   [pandas](https://pandas.pydata.org/docs/),
@@ -882,18 +847,13 @@ with t3:
   [statsmodels](https://www.statsmodels.org/stable/)
   for Colab training.
 
-- **Layout reference:**
-  [Professor Wysocki's example](https://github.com/wysocki-bu/AC420_example),
-  for the documentation-tab structure and source-code display.
-
 - **Extensions:** Pooled company-date training, moving-average input,
   rolling risk measures, training-only standardization, purged
   calendar splits, clustered coefficient uncertainty, JSON model
   export, and interactive holdings scenarios.
 
-- **AI assistance:** OpenAI Codex assisted with adapting class
-  methods, coding, explanations, debugging and testing. The student
-  should review and understand the submitted work.
+- **AI assistance:** OpenAI Codex and Google Gemeini assisted with coding, explanations, debugging and testing. 
+Also with streamlit.app layout design.
 """)
 
 
@@ -905,61 +865,12 @@ with t4:
     st.write(
         "Select a stock, review its price and risk charts and "
         "three-day stock-price outlook, then enter shares owned "
-        "and average buying price in My Holdings. Review your "
+        "and average buying price in My Holdings. Review "
         "current gain/loss, break-even requirement and what-if "
         "results. The calculator updates automatically."
     )
 
-    st.subheader("How the model was trained")
-
-    st.markdown("""
-1. **Load historical data in Colab.** Read the daily CRSP export
-   downloaded from WRDS. Actual coverage depends on that export.
-
-2. **Clean it.** Keep common-stock observations, remove exact
-   duplicates, reject conflicting security/date records, and
-   handle missing or invalid inputs. Track securities by PERMNO.
-
-3. **Calculate three trailing predictors.** Recent three-day
-   return, rolling 20-day annualized volatility, and price relative
-   to its 20-day moving average. Each uses information available
-   by the observation close.
-
-4. **Create the outcome.** Label an increase over the following
-   three trading observations as 1; unchanged or lower as 0.
-   The final three observations cannot be labeled until their
-   outcomes exist.
-
-5. **Separate dates.** Train through 2023, reserve 2024 for
-   validation, and inspect 2025 as an exploratory test. Remove
-   labels whose outcomes cross a period boundary. The current
-   simple specification and 50% classification cutoff are fixed;
-   validation results are diagnostic rather than used for a
-   parameter search.
-
-6. **Standardize using training data only.** Save the training
-   means and standard deviations, then reuse them for validation,
-   testing and current inputs.
-
-7. **Fit one shared logistic regression.** Use the class
-   `sm.Logit(y, X).fit()` method with an intercept. One common
-   coefficient vector is estimated across companies, assuming
-   common predictor relationships.
-
-8. **Assess uncertainty and evaluation.** Compare predictions with
-   a training-majority baseline in Colab. Stock/date clustered
-   standard errors allow within-stock and same-date dependence,
-   although they do not capture every market relationship.
-   Statistical significance and predictive accuracy are
-   different checks.
-
-9. **Export and deploy.** Save coefficients and scaling settings
-   to `model_bundle.json`. Streamlit calculates matching inputs
-   from yfinance and applies the saved formula; it does not
-   retrain the model.
-""")
-
-    st.subheader("Daily return — class finance concept")
+    st.subheader("Daily return")
 
     st.latex(
         r"r_t = \frac{P_t-P_{t-1}}{P_{t-1}}"
@@ -972,7 +883,7 @@ with t4:
         "2% price return; dividend income is separate."
     )
 
-    st.subheader("Three-day return — project application")
+    st.subheader("Three-day return")
 
     st.latex(
         r"R_{3,t} = \prod_{j=0}^{2}(1+r_{t-j})-1"
@@ -997,7 +908,7 @@ with t4:
         "outcome remains missing, not zero."
     )
 
-    st.subheader("Moving average — project extension")
+    st.subheader("Moving average")
 
     st.latex(
         r"MA_{20,t}=\frac{1}{20}\sum_{j=0}^{19}P_{t-j}"
@@ -1010,13 +921,13 @@ with t4:
     st.write(
         "The moving average smooths 20 trading-day prices. "
         "The ratio compares today with that recent average: "
-        "$105 versus a $100 average gives +5%. The price chart "
-        "shows both series; their relationship does not "
+        "$105 versus a $100 average gives +5%. "
+        "their relationship does not "
         "guarantee a future increase."
     )
 
     st.subheader(
-        "Volatility — class concept, rolling application"
+        "Volatility"
     )
 
     st.latex(
@@ -1034,7 +945,7 @@ with t4:
         "First measure how far the latest 20 daily returns "
         "vary around their mean. Then multiply the daily "
         "standard deviation by √252 to annualize using "
-        "approximately 252 trading days per year. Higher "
+        "252 trading days per year. Higher "
         "volatility means larger fluctuations, not a predicted "
         "loss. Annualization is a convention, not a "
         "maximum-loss bound."
@@ -1048,7 +959,7 @@ with t4:
     )
 
     st.write(
-        "Xᵢ is an input, μ is its training mean and s is its "
+        "Xᵢ is an input, μ is its training mean and s is "
         "training standard deviation. A standardized value of "
         "1 is one training standard deviation above average. "
         "The code uses population standard deviation "
@@ -1056,7 +967,7 @@ with t4:
         "settings using test or current data."
     )
 
-    st.subheader("Logistic regression — Lecture 10 method")
+    st.subheader("Logistic regression")
 
     st.latex(
         r"z=\beta_0+\beta_1Z_1+\beta_2Z_2+\beta_3Z_3"
@@ -1085,7 +996,7 @@ with t4:
         "a probability guarantees a profitable trade."
     )
 
-    st.subheader("My Holdings — financial calculations")
+    st.subheader("My Holdings")
 
     st.latex(
         r"\mathrm{Purchase\ cost}=Q\times P_{\mathrm{buy}}"
