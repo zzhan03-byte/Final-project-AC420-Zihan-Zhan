@@ -38,11 +38,11 @@ Enter shares owned and average purchase price to calculate:
 
 - Original purchase cost.
 - Current investment value.
-- Unrealized dollar and percentage gain/loss.
+- Unrealized dollar and percentage of gain/loss.
 - Break-even share price and the price change needed to reach it.
 - Dollar impact of a 1% stock-price move.
 
 A connected-dot chart compares purchase cost with current value. A what-if calculator also shows how a manually selected price change would affect the position.
 
 ## Disclaimer
-This app is intended to use for AC420 project, not for any forms of investment advice or implications. 
+This app is intended to use for AC420 project, not for any forms of advices or implications on investment. 
