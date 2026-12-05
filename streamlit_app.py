@@ -464,14 +464,6 @@ def holdings_analysis(price, probability):
                 "before fees and taxes."
             )
 
-        st.caption(
-            "The displayed probability estimates any price "
-            "increase, not the probability of recovering your "
-            "purchase cost or earning a particular dollar profit. "
-            "Purchase price and share count do not change the "
-            "stock-direction probability."
-        )
-
     st.markdown("**Three-day what-if calculator**")
 
     scenario = st.slider(
@@ -497,15 +489,6 @@ def holdings_analysis(price, probability):
     c.metric(
         "Additional gain/loss from observed price",
         f"${shares * (ending_price - price):+,.2f}",
-    )
-
-    st.caption(
-        "These are user-selected what-if changes and fixed "
-        "scenarios, not model return forecasts, probability "
-        "intervals or maximum-loss limits. Total gain/loss "
-        "includes gains or losses already accumulated. All "
-        "calculations exclude dividends, fees and taxes; "
-        "use split-adjusted holdings and average cost."
     )
 
 def dashboard():
